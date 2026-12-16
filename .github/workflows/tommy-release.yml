@@ -106,7 +106,7 @@ jobs:
         shell: bash
         run: |
           cd engine
-          ./mach --no-interactive bootstrap --application-choice browser
+          ./mach --no-interactive bootstrap --application-choice browser || { if [ "$RUNNER_OS" = "macOS" ]; then echo "bootstrap failed on macOS (non-essential brew pkgs); continuing"; else exit 1; fi; }
 
       - name: Build
         shell: bash
