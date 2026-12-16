@@ -79,6 +79,14 @@ jobs:
           echo "C:\mozilla-build\bin" >> $env:GITHUB_PATH
           echo "C:\mozilla-build\msys2\usr\bin" >> $env:GITHUB_PATH
 
+      - name: Configure git identity
+        shell: bash
+        run: |
+          git config --global user.name "Tommy Browser CI"
+          git config --global user.email "tommy-ci@users.noreply.github.com"
+          git config --global init.defaultBranch main
+          git config --global core.autocrlf false
+
       - name: Install dependencies
         run: npm ci
 
