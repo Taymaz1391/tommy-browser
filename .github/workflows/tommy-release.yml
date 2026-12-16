@@ -98,7 +98,12 @@ jobs:
       - name: Download Firefox source and apply Tommy patches
         shell: bash
         run: |
-          npm run download
+          for i in 1 2 3; do
+            rm -rf .surfer/engine engine
+            npm run download && break
+            echo "download attempt $i failed; retrying"; sleep 10
+            [ "$i" = 3 ] && exit 1
+          done
           npm run import
           python3 ./scripts/update_en_US_packs.py || true
 
