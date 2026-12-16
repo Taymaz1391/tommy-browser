@@ -1,0 +1,19 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+/* Tommy signature look: deep black with a violet neon accent. */
+:root {
+  --tommy-violet: #8b5cf6;
+  --tommy-violet-soft: #c4b5fd;
+  --tommy-ink: #0b0a10;
+}
+
+:root:not([tommy-lite]) #urlbar[focused] > #urlbar-background {
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--tommy-violet) 60%, transparent),
+    0 0 18px color-mix(in srgb, var(--tommy-violet) 35%, transparent) !important;
+}
+
+:root:not([tommy-lite]) .tabbrowser-tab[selected] .tab-background {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tommy-violet) 45%, transparent) !important;
+}

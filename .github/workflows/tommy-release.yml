@@ -1,0 +1,167 @@
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at http://mozilla.org/MPL/2.0/.
+
+# Builds Tommy Browser on GitHub-hosted runners for Windows, macOS and Linux,
+# publishes a GitHub Release with the full packages, and builds the small
+# TommySetup online installers that download those packages.
+#
+# Run it from the Actions tab: "Tommy release" -> Run workflow.
+
+name: Tommy release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version tag, e.g. 1.0.0"
+        required: true
+        default: "1.0.0"
+
+permissions:
+  contents: write
+
+env:
+  SURFER_COMPAT: "true"
+  ZEN_RELEASE: "1"
+  ZEN_DISABLE_LTO: "1" # keeps builds inside the 6h runner limit
+  MOZ_BUILD_DATE: ""
+
+jobs:
+  build:
+    name: Build ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 360
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: linux-x86_64
+            os: ubuntu-24.04
+            asset: tommy-linux-x86_64.tar.gz
+          - name: macos-aarch64
+            os: macos-14
+            asset: tommy-macos-aarch64.tar.gz
+          - name: macos-x86_64
+            os: macos-13
+            asset: tommy-macos-x86_64.tar.gz
+          - name: linux-aarch64
+            os: ubuntu-24.04-arm
+            asset: tommy-linux-aarch64.tar.gz
+          - name: windows-x86_64
+            os: windows-2022
+            asset: tommy-windows-x86_64.zip
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version-file: .python-version
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Free disk space (Linux)
+        if: runner.os == 'Linux'
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+
+      - name: Install MozillaBuild (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Invoke-WebRequest https://ftp.mozilla.org/pub/mozilla/libraries/win32/MozillaBuildSetup-Latest.exe -OutFile mb.exe
+          Start-Process .\mb.exe -ArgumentList '/S' -Wait
+          echo "C:\mozilla-build\bin" >> $env:GITHUB_PATH
+          echo "C:\mozilla-build\msys2\usr\bin" >> $env:GITHUB_PATH
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Set brand and version
+        shell: bash
+        run: npm run surfer -- ci --brand tommy --display-version ${{ inputs.version }}
+
+      - name: Download Firefox source and apply Tommy patches
+        shell: bash
+        run: |
+          npm run download
+          npm run import
+          python3 ./scripts/update_en_US_packs.py || true
+
+      - name: Bootstrap toolchains
+        shell: bash
+        run: |
+          cd engine
+          ./mach --no-interactive bootstrap --application-choice browser
+
+      - name: Build
+        shell: bash
+        run: npm run build
+
+      - name: Package
+        shell: bash
+        run: npm run package
+
+      - name: Repackage for TommySetup
+        shell: bash
+        run: |
+          mkdir -p out
+          cd engine/obj-*/dist
+          case "${{ runner.os }}" in
+            Linux)   tar czf "$GITHUB_WORKSPACE/out/${{ matrix.asset }}" tommy ;;
+            macOS)   APP=$(ls -d tommy/*.app | head -1); (cd tommy && tar czf "$GITHUB_WORKSPACE/out/${{ matrix.asset }}" "$(basename "$APP")") ;;
+            Windows) 7z a -tzip "$GITHUB_WORKSPACE/out/${{ matrix.asset }}" tommy ;;
+          esac
+          cd "$GITHUB_WORKSPACE/out"
+          sha256sum "${{ matrix.asset }}" > "${{ matrix.asset }}.sha256"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.name }}
+          path: out/*
+
+  setup:
+    name: Build TommySetup online installers
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.23"
+      - name: Cross-compile
+        working-directory: tools/tommy-setup
+        env:
+          CGO_ENABLED: "0"
+        run: |
+          mkdir -p ../../setup-out
+          for t in windows/amd64 windows/arm64 darwin/amd64 darwin/arm64 linux/amd64 linux/arm64; do
+            os=${t%/*}; arch=${t#*/}; ext=""; [ "$os" = windows ] && ext=.exe
+            GOOS=$os GOARCH=$arch go build -trimpath \
+              -ldflags "-s -w -X main.repo=${{ github.repository }}" \
+              -o ../../setup-out/TommySetup-$os-$arch$ext .
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: setup
+          path: setup-out/*
+
+  release:
+    needs: [build, setup]
+    if: always() && needs.setup.result == 'success'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ inputs.version }}
+          name: Tommy Browser ${{ inputs.version }}
+          make_latest: true
+          files: dist/*

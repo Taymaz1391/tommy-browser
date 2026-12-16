@@ -1,0 +1,77 @@
+{
+  "name": "Tommy Browser",
+  "vendor": "Tommy",
+  "appId": "tommy",
+  "binaryName": "tommy",
+  "version": {
+    "product": "firefox",
+    "version": "162.0.1",
+    "candidate": "162.0.1",
+    "candidateBuild": 1
+  },
+  "buildOptions": {
+    "generateBranding": true
+  },
+  "addons": {},
+  "brands": {
+    "tommy": {
+      "backgroundColor": "#0B0A10",
+      "brandShorterName": "Tommy",
+      "brandShortName": "Tommy",
+      "brandFullName": "Tommy Browser",
+      "release": {
+        "displayVersion": "1.0.0",
+        "github": {
+          "repo": "Taymaz1391/tommy-browser"
+        },
+        "archives": {
+          "windows": "windows.mar",
+          "macos-aarch64": "macos-aarch64.mar",
+          "linux": "linux.mar",
+          "macos-x64": "macos-x64.mar",
+          "windows-arm64": "windows-arm64.mar",
+          "linux-aarch64": "linux-aarch64.mar"
+        }
+      }
+    },
+    "release": {
+      "backgroundColor": "#282A33",
+      "brandShorterName": "Zen",
+      "brandShortName": "Zen",
+      "brandFullName": "Zen Browser",
+      "release": {
+        "displayVersion": "1.27b",
+        "github": {
+          "repo": "zen-browser/desktop"
+        },
+        "archives": {
+          "windows": "windows.mar",
+          "macos-aarch64": "macos-aarch64.mar",
+          "linux": "linux.mar",
+          "macos-x64": "macos-x64.mar",
+          "windows-arm64": "windows-arm64.mar",
+          "linux-aarch64": "linux-aarch64.mar"
+        }
+      }
+    },
+    "twilight": {
+      "backgroundColor": "#282A33",
+      "brandShorterName": "Zen",
+      "brandShortName": "Twilight",
+      "brandFullName": "Zen Twilight",
+      "release": {
+        "displayVersion": "1.28t",
+        "github": {
+          "repo": "zen-browser/desktop"
+        }
+      }
+    }
+  },
+  "license": {
+    "ignoredFiles": [
+      ".*\\.json"
+    ],
+    "licenseType": "MPL-2.0"
+  },
+  "updateHostname": "updates.tommy-browser.invalid"
+}

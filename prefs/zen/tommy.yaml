@@ -1,0 +1,37 @@
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at http://mozilla.org/MPL/2.0/.
+
+# --- Tommy Lite Mode (see src/zen/tommy/TommyLiteMode.mjs) ---
+- name: tommy.lite-mode.mode
+  value: "auto" # auto, on, off
+
+- name: tommy.lite-mode.ram-threshold-mb
+  value: 4096
+
+# --- Privacy by default (stronger than Chrome out of the box) ---
+- name: browser.contentblocking.category
+  value: "strict"
+
+- name: dom.security.https_only_mode
+  value: true
+
+- name: privacy.fingerprintingProtection
+  value: true
+
+- name: network.cookie.cookieBehavior
+  value: 5
+
+# --- Built-in tab memory saver (works on every machine) ---
+- name: browser.tabs.unloadOnLowMemory
+  value: true
+
+# --- Ambient music on new tab (user-chosen file; nothing bundled) ---
+- name: tommy.ambient.enabled
+  value: false
+
+- name: tommy.ambient.file
+  value: ""
+
+- name: tommy.ambient.volume
+  value: 35

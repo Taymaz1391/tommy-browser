@@ -1,0 +1,65 @@
+diff --git a/toolkit/moz.configure b/toolkit/moz.configure
+index b3ceb315706f7d1baa005318cef036c3f9e99b92..90cc94098232e994a8366d80ceb72c0b98d574cb 100644
+--- a/toolkit/moz.configure
++++ b/toolkit/moz.configure
+@@ -20,6 +20,7 @@ def check_moz_app_id(moz_app_id, build_project):
+ 
+ project_flag(
+     env="MOZ_APP_VENDOR",
++    default="Zen Team",
+     nargs=1,
+     help='Used for application.ini\'s "Vendor" field, which also impacts profile location and user-visible fields',
+ )
+@@ -33,6 +34,7 @@ project_flag(
+ 
+ project_flag(
+     "MOZ_APP_PROFILE",
++    default="zen",
+     nargs=1,
+     help='Used for application.ini\'s "Profile" field, which controls profile location',
+ )
+@@ -122,7 +124,7 @@ set_config("MOZ_INCLUDE_SOURCE_INFO", True, when="MOZ_INCLUDE_SOURCE_INFO")
+ option(
+     "--with-distribution-id",
+     nargs=1,
+-    default="org.mozilla",
++    default="app.zen-browser",
+     help="Set distribution-specific id",
+ )
+ set_config("MOZ_DISTRIBUTION_ID", depends("--with-distribution-id")(lambda v: v[0]))
+@@ -1262,6 +1264,8 @@ id_and_secret_keyfile("Leanplum SDK")
+ 
+ simple_keyfile("Pocket API")
+ 
++include("../zen/moz.configure")
++
+ 
+ # WebRender Debugger integration
+ # ==============================================================
+@@ -2080,7 +2084,7 @@ set_define("A11Y_LOG", True, when=a11y_log)
+ # ==============================================================
+ @depends(milestone)
+ def require_signing(milestone):
+-    return milestone.is_release_or_beta and not milestone.is_esr
++    return False
+ 
+ 
+ option(
+@@ -4271,7 +4275,7 @@ with only_when(compile_environment):
+             return "Mozilla"
+         elif target.os == "Android":
+             return ".mozilla"
+-        return "mozilla"
++        return "zen"
+ 
+     option(
+         "--with-user-appdir",
+@@ -4681,7 +4685,7 @@ with only_when(target_is_windows):
+ 
+     @depends(target.abi)
+     def desktop_launcher_enabled(abi):
+-        return abi == "msvc"
++        return False # See gh-13745
+ 
+     set_config("DESKTOP_LAUNCHER_ENABLED", True, when=desktop_launcher_enabled)
+     set_define("DESKTOP_LAUNCHER_ENABLED", True, when=desktop_launcher_enabled)

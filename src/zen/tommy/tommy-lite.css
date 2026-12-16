@@ -1,0 +1,28 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+/* Tommy Lite Mode: kill the expensive effects in the browser UI only.
+   Web pages are not touched (beyond prefers-reduced-motion). */
+:root[tommy-lite] {
+  --zen-main-browser-background: #0e0c14 !important;
+
+  & *,
+  & *::before,
+  & *::after {
+    animation-duration: 0s !important;
+    animation-delay: 0s !important;
+    transition-duration: 0s !important;
+    transition-delay: 0s !important;
+    backdrop-filter: none !important;
+    filter: none !important;
+    box-shadow: none !important;
+  }
+
+  & #zen-browser-background,
+  & .zen-browser-grain,
+  & #zen-browser-grain {
+    background-image: none !important;
+    display: none !important;
+  }
+}
