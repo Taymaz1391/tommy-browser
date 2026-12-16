@@ -113,7 +113,10 @@ jobs:
 
       - name: Package
         shell: bash
-        run: npm run package
+        run: |
+          # MAR/update-file generation fails on Windows (path issue) and isn't needed;
+          # mach package has already produced engine/obj-*/dist/tommy by then.
+          npm run package || { [ "$RUNNER_OS" = Windows ] && [ -d engine/obj-*/dist/tommy ]; }
 
       - name: Repackage for TommySetup
         shell: bash
