@@ -25,6 +25,7 @@ env:
   SURFER_COMPAT: "true"
   ZEN_RELEASE: "1"
   ZEN_DISABLE_LTO: "1" # keeps builds inside the 6h runner limit
+  ZEN_GA_DISABLE_PGO: "1" # no PGO profile available on runners
   MOZ_BUILD_DATE: ""
 
 jobs:
