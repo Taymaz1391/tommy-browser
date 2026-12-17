@@ -537,6 +537,24 @@
 
     const sw = (label, input) => el(doc, "label", { class: "tn-sw" }, [el(doc, "span", { text: label }), input]);
 
+    const updMsg = el(doc, "span", { class: "tn-upd" });
+    const updBtn = el(doc, "button", { class: "tn-sm" });
+    const updCb = el(doc, "input", { type: "checkbox" });
+    const turboCb = el(doc, "input", { type: "checkbox" });
+    turboCb.checked = P.getBoolPref("tommy.turbo.enabled", true);
+    turboCb.addEventListener("change", () => { P.setBoolPref("tommy.turbo.enabled", turboCb.checked); applyTurbo(); });
+    const syncUpd = () => {
+      const st = Upd.state, i = Upd.info;
+      updMsg.textContent = st === "checking" ? "در حال بررسی…" : st === "available" ? `نسخه‌ی ${i.version} آماده است` : st === "downloading" ? "در حال دانلود…" : st === "ready" ? "در حال نصب…" : st === "latest" ? `آخرین نسخه (${TOMMY_VERSION})` : st === "error" ? "بررسی نشد؛ اتصال را چک کنید" : `نسخه‌ی ${TOMMY_VERSION}`;
+      updBtn.textContent = st === "available" ? "به‌روزرسانی" : "بررسی به‌روزرسانی";
+      updBtn.disabled = st === "checking" || st === "downloading" || st === "ready";
+      updCb.checked = P.getBoolPref("tommy.update.auto", true);
+    };
+    updBtn.addEventListener("click", () => (Upd.state === "available" ? installUpdate() : checkUpdate(true)));
+    updCb.addEventListener("change", () => P.setBoolPref("tommy.update.auto", updCb.checked));
+    Upd.listeners.add(syncUpd);
+    win.addEventListener("unload", () => Upd.listeners.delete(syncUpd), { once: true });
+    syncUpd();
     const root = el(doc, "div", { class: "tn" }, [
       el(doc, "div", { class: "tn-h" }, [
         el(doc, "div", { class: "tn-title", text: "تامی‌نت" }),
@@ -568,6 +586,16 @@
         el(doc, "button", { class: "tn-sm", text: "ترجمه", onclick: () => translate(win) }),
       ]),
       el(doc, "button", { class: "tn-sm", text: "انتقال رمزها، بوکمارک‌ها و تاریخچه از کروم / فایرفاکس / اج", onclick: () => importData(win) }),
+      sw("توربو (بارگذاری سریع‌تر صفحه‌ها)", turboCb),
+      el(doc, "hr"),
+      el(doc, "div", { class: "tn-l", text: Account.email ? "حساب تامی: " + Account.email : "حساب تامی (بدون سرور، رمزنگاری‌شده)" }),
+      el(doc, "div", { class: "tn-row" }, [
+        el(doc, "button", { class: "tn-sm", text: "پشتیبان‌گیری حساب", onclick: () => { panel.hidePopup(); accountDialog(win, "backup"); } }),
+        el(doc, "button", { class: "tn-sm", text: "ورود در دستگاه جدید", onclick: () => { panel.hidePopup(); accountDialog(win, "restore"); } }),
+      ]),
+      el(doc, "hr"),
+      el(doc, "div", { class: "tn-row" }, [updMsg, updBtn]),
+      sw("بررسی خودکار به‌روزرسانی", updCb),
     ]);
     panel.append(root);
     doc.getElementById("mainPopupSet").append(panel);
@@ -699,6 +727,240 @@
     }, true);
   }
 
+
+
+  // ---------------------------------------------------------------- Tommy account (serverless)
+  // An account is an email + password. Everything is encrypted on this
+  // computer (PBKDF2 600k + AES-256-GCM) into one .tommy file that the user
+  // keeps anywhere (Google Drive, a USB stick, Telegram Saved Messages).
+  // On a new device: sign in with the same email + password, pick the file,
+  // and bookmarks, saved passwords, VPN links and settings come back.
+  const tEnc = new TextEncoder(), tDec = new TextDecoder();
+  const toB64 = (u) => btoa(String.fromCharCode(...u));
+  const unb64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+  async function deriveKey(email, pass, salt) {
+    const base = await crypto.subtle.importKey("raw", tEnc.encode(email.trim().toLowerCase() + "\u0000" + pass), "PBKDF2", false, ["deriveKey"]);
+    return crypto.subtle.deriveKey({ name: "PBKDF2", salt, iterations: 600000, hash: "SHA-256" }, base, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+  }
+  async function collectData() {
+    const out = { v: 1, at: new Date().toISOString(), prefs: {}, logins: [], bookmarks: null };
+    for (const k of P.getChildList("tommy.")) {
+      try {
+        const t = P.getPrefType(k);
+        out.prefs[k] = t === P.PREF_BOOL ? P.getBoolPref(k) : t === P.PREF_INT ? P.getIntPref(k) : P.getStringPref(k);
+      } catch (e) {}
+    }
+    try {
+      out.logins = (await Services.logins.getAllLogins()).map((l) => ({ origin: l.origin, formActionOrigin: l.formActionOrigin, httpRealm: l.httpRealm, username: l.username, password: l.password, usernameField: l.usernameField, passwordField: l.passwordField }));
+    } catch (e) { log("acct logins", e); }
+    try {
+      const { PlacesUtils } = imp("resource://gre/modules/PlacesUtils.sys.mjs");
+      out.bookmarks = await PlacesUtils.promiseBookmarksTree(PlacesUtils.bookmarks.rootGuid);
+    } catch (e) { log("acct bookmarks", e); }
+    return out;
+  }
+  async function restoreData(d) {
+    for (const [k, v] of Object.entries(d.prefs || {})) {
+      try { typeof v === "boolean" ? P.setBoolPref(k, v) : typeof v === "number" ? P.setIntPref(k, v) : P.setStringPref(k, String(v)); } catch (e) {}
+    }
+    try {
+      const have = new Set((await Services.logins.getAllLogins()).map((l) => l.origin + "|" + l.username));
+      const add = [];
+      for (const l of d.logins || []) {
+        if (have.has(l.origin + "|" + l.username)) continue;
+        const li = Cc["@mozilla.org/login-manager/loginInfo;1"].createInstance(Ci.nsILoginInfo);
+        li.init(l.origin, l.formActionOrigin || null, l.httpRealm || null, l.username || "", l.password || "", l.usernameField || "", l.passwordField || "");
+        add.push(li);
+      }
+      if (add.length) await Services.logins.addLogins(add);
+    } catch (e) { log("acct restore logins", e); }
+    try {
+      if (d.bookmarks) {
+        const { BookmarkJSONUtils } = imp("resource://gre/modules/BookmarkJSONUtils.sys.mjs");
+        await BookmarkJSONUtils.importFromJSON(JSON.stringify(d.bookmarks), { replace: false });
+      }
+    } catch (e) { log("acct restore bookmarks", e); }
+  }
+  function pickFile(win, save) {
+    return new Promise((res) => {
+      const fp = Cc["@mozilla.org/filepicker;1"].createInstance(Ci.nsIFilePicker);
+      fp.init(win.browsingContext, save ? "ذخیره‌ی پشتیبان تامی" : "انتخاب فایل حساب تامی", save ? Ci.nsIFilePicker.modeSave : Ci.nsIFilePicker.modeOpen);
+      fp.appendFilter("Tommy account", "*.tommy");
+      if (save) fp.defaultString = "tommy-account.tommy";
+      fp.open((r) => res(r === Ci.nsIFilePicker.returnCancel ? null : fp.file.path));
+    });
+  }
+  const Account = {
+    get email() { return P.getStringPref("tommy.account.email", ""); },
+    async backup(win, email, pass) {
+      const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
+      const key = await deriveKey(email, pass, salt);
+      const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, tEnc.encode(JSON.stringify(await collectData()))));
+      const path = await pickFile(win, true);
+      if (!path) return false;
+      await IOUtils.writeUTF8(path, JSON.stringify({ tommy: 1, email: email.trim().toLowerCase(), salt: toB64(salt), iv: toB64(iv), data: toB64(ct) }));
+      P.setStringPref("tommy.account.email", email.trim().toLowerCase());
+      P.setStringPref("tommy.account.file", path);
+      P.setIntPref("tommy.account.last-backup", Math.floor(Date.now() / 1000));
+      return true;
+    },
+    async restore(win, email, pass) {
+      const path = await pickFile(win, false);
+      if (!path) return false;
+      const f = JSON.parse(await IOUtils.readUTF8(path));
+      const key = await deriveKey(email, pass, unb64(f.salt));
+      let plain;
+      try { plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: unb64(f.iv) }, key, unb64(f.data)); }
+      catch (e) { throw new Error("ایمیل یا رمز اشتباه است"); }
+      await restoreData(JSON.parse(tDec.decode(plain)));
+      P.setStringPref("tommy.account.email", email.trim().toLowerCase());
+      P.setStringPref("tommy.account.file", path);
+      return true;
+    },
+  };
+
+  function accountDialog(win, mode) {
+    const doc = win.document;
+    const Services_prompt = Services.prompt;
+    const email = { value: Account.email }, pass = { value: "" };
+    const title = mode === "backup" ? "حساب تامی — پشتیبان‌گیری" : "حساب تامی — ورود در دستگاه جدید";
+    const text = mode === "backup"
+      ? "ایمیل و یک رمز قوی بنویسید. همه‌چیز روی همین کامپیوتر رمزنگاری می‌شود و فقط با همین ایمیل و رمز باز می‌شود. فایل را در گوگل‌درایو یا جای امن نگه دارید."
+      : "همان ایمیل و رمزی که موقع پشتیبان‌گیری زدید را وارد کنید، بعد فایل .tommy را انتخاب کنید.";
+    if (!Services_prompt.promptUsernameAndPassword(win, title, text, email, pass)) return;
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.value) || pass.value.length < 8) {
+      Services_prompt.alert(win, title, "ایمیل معتبر و رمز حداقل ۸ حرفی لازم است.");
+      return;
+    }
+    (mode === "backup" ? Account.backup(win, email.value, pass.value) : Account.restore(win, email.value, pass.value))
+      .then((ok) => ok && Services_prompt.alert(win, title, mode === "backup" ? "پشتیبان ذخیره شد ✓" : "اطلاعات حساب برگشت ✓ (بوکمارک‌ها، رمزها، تنظیمات و لینک‌های VPN)"))
+      .catch((e) => Services_prompt.alert(win, title, String(e.message || e)));
+  }
+
+  // ---------------------------------------------------------------- Tommy Turbo
+  // Makes pages load faster on slow or filtered lines: fewer bytes (ads and
+  // trackers blocked, no autoplay video, lazy images), more parallel
+  // connections, HTTP/3, a larger cache, and early DNS/TLS for links.
+  // It cannot raise the line's own bandwidth.
+  const TURBO = {
+    "network.http.http3.enable": true,
+    "network.http.max-persistent-connections-per-server": 10,
+    "network.http.max-connections": 1200,
+    "network.dns.disablePrefetch": false,
+    "network.dns.disablePrefetchFromHTTPS": false,
+    "network.prefetch-next": true,
+    "network.predictor.enabled": true,
+    "network.predictor.enable-prefetch": true,
+    "browser.cache.disk.capacity": 1048576,
+    "browser.cache.disk.smart_size.enabled": false,
+    "media.autoplay.default": 5,
+    "media.autoplay.blocking_policy": 2,
+    "privacy.trackingprotection.enabled": true,
+    "privacy.trackingprotection.socialtracking.enabled": true,
+    "dom.image-lazy-loading.enabled": true,
+    "network.http.speculative-parallel-limit": 10,
+    "browser.urlbar.speculativeConnect.enabled": true,
+    "network.http.rcwn.enabled": true,
+  };
+  function applyTurbo() {
+    const on = P.getBoolPref("tommy.turbo.enabled", true);
+    for (const [k, v] of Object.entries(TURBO)) {
+      try {
+        if (!on) { P.clearUserPref(k); continue; }
+        typeof v === "boolean" ? P.setBoolPref(k, v) : P.setIntPref(k, v);
+      } catch (e) {}
+    }
+  }
+
+  // ---------------------------------------------------------------- updater
+  // In-browser updates from GitHub Releases (no server needed). A release
+  // carries TommySetup-<ver>-win64.exe and a matching .sha256 file. The
+  // download goes through the active tunnel, is checked against SHA-256,
+  // then the setup runs silently (/update) and reopens Tommy. Profile data
+  // lives in %APPDATA% and is never touched.
+  const TOMMY_VERSION = "1.1.0";
+  const REPO = "Taymaz1391/tommy-browser";
+  const Upd = {
+    state: "idle", info: null, listeners: new Set(),
+    set(state, info) { this.state = state; if (info !== undefined) this.info = info; for (const f of this.listeners) { try { f(); } catch (e) {} } },
+  };
+  const verNum = (v) => String(v).replace(/^v/i, "").split(".").map((x) => parseInt(x, 10) || 0);
+  const newer = (a, b) => { const x = verNum(a), y = verNum(b); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
+  try { D.setStringPref("tommy.version", TOMMY_VERSION); } catch (e) {}
+
+  async function checkUpdate(manual) {
+    if (Upd.state === "downloading") return;
+    Upd.set("checking");
+    try {
+      const r = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`, { headers: { Accept: "application/vnd.github+json" }, cache: "no-store" });
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      const rel = await r.json();
+      P.setIntPref("tommy.update.last-check", Math.floor(Date.now() / 1000));
+      const exe = (rel.assets || []).find((a) => /win64\.exe$/i.test(a.name));
+      const sha = (rel.assets || []).find((a) => /\.sha256$/i.test(a.name));
+      if (!exe || !newer(rel.tag_name, TOMMY_VERSION)) { Upd.set("latest", null); return; }
+      Upd.set("available", { version: String(rel.tag_name).replace(/^v/i, ""), notes: (rel.body || "").slice(0, 600), url: exe.browser_download_url, size: exe.size, sha: sha && sha.browser_download_url });
+      if (!manual) notifyUpdate();
+    } catch (e) {
+      log("update check", e);
+      Upd.set(manual ? "error" : "idle", null);
+    }
+  }
+
+  async function installUpdate() {
+    const info = Upd.info;
+    if (!info || Upd.state === "downloading") return;
+    Upd.set("downloading");
+    try {
+      const r = await fetch(info.url, { cache: "no-store" });
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      const buf = new Uint8Array(await r.arrayBuffer());
+      if (info.sha) {
+        const want = (await (await fetch(info.sha, { cache: "no-store" })).text()).trim().split(/\s+/)[0].toLowerCase();
+        const got = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", buf)), (b) => b.toString(16).padStart(2, "0")).join("");
+        if (want && got !== want) throw new Error("checksum mismatch");
+      }
+      const dir = PathUtils.join(PathUtils.tempDir, "tommy-update");
+      await IOUtils.makeDirectory(dir, { ignoreExisting: true });
+      const file = PathUtils.join(dir, `TommySetup-${info.version}-win64.exe`);
+      await IOUtils.write(file, buf);
+      Upd.set("ready");
+      // Hand off to the installer: it waits for Tommy to close, replaces the
+      // program files, then starts the new version.
+      const f = Cc["@mozilla.org/file/local;1"].createInstance(Ci.nsIFile);
+      f.initWithPath(file);
+      const proc = Cc["@mozilla.org/process/util;1"].createInstance(Ci.nsIProcess);
+      proc.init(f);
+      proc.runw(false, ["-y"], 1);
+      Services.startup.quit(Ci.nsIAppStartup.eAttemptQuit);
+    } catch (e) {
+      log("update install", e);
+      Upd.set("error");
+    }
+  }
+
+  function notifyUpdate() {
+    try {
+      const win = Services.wm.getMostRecentWindow("navigator:browser");
+      if (!win || !Upd.info) return;
+      win.gNotificationBox.appendNotification("tommy-update", {
+        label: `نسخه‌ی جدید تامی (${Upd.info.version}) آماده است.`,
+        priority: win.gNotificationBox.PRIORITY_INFO_HIGH,
+      }, [
+        { label: "به‌روزرسانی و راه‌اندازی دوباره", accessKey: "U", callback: () => { installUpdate(); } },
+        { label: "بعداً", accessKey: "L", callback: () => {} },
+      ]);
+    } catch (e) { log("update notify", e); }
+  }
+
+  function scheduleUpdateChecks() {
+    if (!P.getBoolPref("tommy.update.auto", true)) return;
+    const last = P.getIntPref("tommy.update.last-check", 0);
+    const due = Date.now() / 1000 - last > 12 * 3600;
+    // Wait until the tunnel had a chance to come up, so GitHub is reachable.
+    setTimeout(() => { if (due) checkUpdate(false); }, 45000);
+  }
+
   // ---------------------------------------------------------------- boot
   Services.obs.addObserver({
     observe(subject) {
@@ -710,6 +972,8 @@
     observe() {
       setNewTab();
       try { applyDNS(); applySaver(); } catch (e) {}
+      try { scheduleUpdateChecks(); } catch (e) {}
+      try { applyTurbo(); } catch (e) {}
       // A previous session left the proxy pointed at a tunnel that is not running.
       if (P.getStringPref("tommy.net.mode", "direct") !== "direct") {
         applyDirect();

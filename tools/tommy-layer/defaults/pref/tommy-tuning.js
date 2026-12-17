@@ -81,3 +81,9 @@ pref("tommy.datasaver.enabled", false);
 pref("tommy.datasaver.images", false);
 pref("tommy.net.autoconnect", true);
 pref("tommy.net.exit-country", "us");
+
+// Tommy updater
+pref("tommy.update.auto", true);
+pref("app.update.enabled", false);
+pref("app.update.auto", false);
+pref("tommy.turbo.enabled", true);
