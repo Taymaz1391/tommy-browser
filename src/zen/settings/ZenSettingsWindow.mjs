@@ -20,7 +20,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
 });
 
 const kDefaultPane = "general";
-const kDonateURL = "https://www.zen-browser.app/donate";
+const kDonateURL = "https://github.com/Taymaz1391/tommy-browser";
 const kSubDialogStyleSheets = [
   "chrome://browser/skin/preferences/dialog.css",
   "chrome://browser/skin/preferences/preferences.css",

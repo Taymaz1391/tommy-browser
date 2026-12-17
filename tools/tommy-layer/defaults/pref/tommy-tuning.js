@@ -1,0 +1,83 @@
+// Tommy 1.1 defaults: tuned for low-end PCs (4 GB RAM, Celeron/Atom, Intel UHD).
+// These are defaults only; anything the user changes in about:config wins.
+
+// --- Fewer, lighter processes ---
+pref("dom.ipc.processCount", 2);
+pref("dom.ipc.processCount.webIsolated", 1);
+pref("fission.webContentIsolationStrategy", 2);
+pref("dom.ipc.processPrelaunch.enabled", false);
+pref("browser.preferences.defaultPerformanceSettings.enabled", false);
+
+// --- Memory ---
+pref("browser.tabs.unloadOnLowMemory", true);
+pref("browser.low_commit_space_threshold_percent", 30);
+pref("browser.sessionhistory.max_total_viewers", 1);
+pref("browser.cache.memory.capacity", 65536);
+pref("image.mem.surfacecache.max_size_kb", 262144);
+pref("browser.sessionstore.interval", 60000);
+pref("browser.sessionstore.restore_on_demand", true);
+pref("browser.sessionstore.restore_tabs_lazily", true);
+pref("browser.startup.preXulSkeletonUI", false);
+
+// --- GPU / video on Intel UHD 600 ---
+pref("media.hardware-video-decoding.enabled", true);
+pref("ui.prefersReducedMotion", 1);
+
+// --- Local AI off (not shipped in this build) ---
+pref("browser.ml.enable", false);
+pref("browser.ml.chat.enabled", false);
+pref("browser.ml.linkPreview.enabled", false);
+pref("browser.tabs.groups.smart.enabled", false);
+pref("extensions.ml.enabled", false);
+
+// --- Offline translation (Firefox Translations, runs on-device) ---
+pref("browser.translations.enable", true);
+pref("browser.translations.automaticallyPopup", true);
+
+// --- Works with Iranian sites (many are http-only) ---
+pref("dom.security.https_only_mode", false);
+pref("dom.security.https_first", true);
+
+// --- Smart DNS: DoH first, falls back to system DNS (national internet) ---
+pref("network.trr.mode", 2);
+pref("network.trr.uri", "https://cloudflare-dns.com/dns-query");
+pref("network.trr.custom_uri", "https://cloudflare-dns.com/dns-query");
+pref("network.trr.max-fails", 2);
+pref("network.trr.request_timeout_ms", 1500);
+pref("network.trr.strict_native_fallback", false);
+
+// --- Proxy DNS through the tunnel ---
+pref("network.proxy.socks_remote_dns", true);
+pref("network.proxy.socks5_remote_dns", true);
+pref("network.proxy.failover_direct", false);
+
+// --- Persian: Vazirmatn everywhere ---
+pref("font.name.sans-serif.ar", "Vazirmatn");
+pref("font.name.serif.ar", "Vazirmatn");
+pref("font.name-list.sans-serif.ar", "Vazirmatn, Tahoma, Segoe UI");
+pref("intl.accept_languages", "fa-IR, fa, en-US, en");
+pref("gfx.bundled-fonts.activate", 1);
+
+// --- Bundled uBlock Origin ---
+pref("extensions.autoDisableScopes", 0);
+pref("extensions.enabledScopes", 15);
+
+// --- Start page instead of the floating URL bar ---
+pref("zen.urlbar.replace-newtab", false);
+pref("browser.startup.page", 3);
+
+// --- Downloads: keep partial files so they resume ---
+pref("browser.download.manager.addToRecentDocs", false);
+pref("network.http.network-changed.timeout", 10);
+
+// --- Tommy settings ---
+pref("tommy.net.mode", "direct");
+pref("tommy.net.tunnel", "tor-snowflake");
+pref("tommy.net.split", true);
+pref("tommy.net.local-port", 10808);
+pref("tommy.net.link", "");
+pref("tommy.net.dns", "auto");
+pref("tommy.datasaver.enabled", false);
+pref("tommy.datasaver.images", false);
+pref("tommy.net.autoconnect", true);
+pref("tommy.net.exit-country", "us");

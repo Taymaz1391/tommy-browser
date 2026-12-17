@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>تامی</title>
+<style>
+  :root { --bg:#0b0a10; --card:#15131f; --line:#262236; --text:#ece9f6; --mute:#9a94b3; --v:#8b5cf6; --v2:#c4b5fd; }
+  * { box-sizing:border-box; }
+  html,body { margin:0; height:100%; background:var(--bg); color:var(--text);
+    font-family:"Vazirmatn","Segoe UI",Tahoma,sans-serif; }
+  body { display:flex; flex-direction:column; align-items:center; padding:7vh 20px 30px;
+    background: radial-gradient(1200px 500px at 70% -10%, #2a1b55 0%, transparent 60%), var(--bg); }
+  .top { display:flex; align-items:center; gap:14px; }
+  .logo { width:54px; height:54px; border-radius:15px; background:linear-gradient(135deg,#b39dfb,#8b5cf6 55%,#5b21b6);
+    display:grid; place-items:center; box-shadow:0 8px 30px #8b5cf655; }
+  .clock { font-size:64px; font-weight:800; letter-spacing:1px; line-height:1; }
+  .date { color:var(--v2); font-size:17px; margin-top:6px; }
+  .gdate { color:var(--mute); font-size:13px; direction:ltr; }
+  form { margin:30px 0 18px; width:min(640px,100%); display:flex; background:var(--card); border:1px solid var(--line);
+    border-radius:16px; overflow:hidden; }
+  form:focus-within { border-color:var(--v); box-shadow:0 0 0 3px #8b5cf633; }
+  input[type=search] { flex:1; background:transparent; border:0; color:var(--text); font:inherit; font-size:16px; padding:14px 16px; outline:0; }
+  select { background:#1d1a2a; color:var(--text); border:0; border-inline-start:1px solid var(--line); font:inherit; padding:0 10px; }
+  button { background:var(--v); color:#fff; border:0; font:inherit; font-weight:700; padding:0 20px; cursor:pointer; }
+  .status { display:flex; gap:8px; margin-bottom:26px; flex-wrap:wrap; justify-content:center; }
+  .chip { font-size:12px; padding:5px 12px; border-radius:99px; background:var(--card); border:1px solid var(--line); color:var(--mute); }
+  .chip b { display:inline-block; width:8px; height:8px; border-radius:50%; background:#6b7280; margin-inline-end:6px; }
+  .chip.ok b { background:#22c55e; } .chip.bad b { background:#ef4444; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(96px,1fr)); gap:12px; width:min(760px,100%); }
+  .grid a { text-decoration:none; color:var(--text); background:var(--card); border:1px solid var(--line); border-radius:14px;
+    padding:14px 6px 10px; display:flex; flex-direction:column; align-items:center; gap:8px; font-size:12.5px; transition:border-color .15s, transform .15s; }
+  .grid a:hover { border-color:var(--v); transform:translateY(-2px); }
+  .ic { width:38px; height:38px; border-radius:11px; display:grid; place-items:center; font-weight:800; font-size:17px; color:#fff; }
+  h2 { font-size:13px; color:var(--mute); font-weight:600; width:min(760px,100%); margin:22px 0 10px; }
+  .tip { margin-top:auto; padding-top:26px; color:var(--mute); font-size:12px; text-align:center; }
+  kbd { background:#1d1a2a; border:1px solid var(--line); border-radius:6px; padding:1px 6px; font-family:inherit; direction:ltr; display:inline-block; }
+</style>
+</head>
+<body>
+  <div class="top">
+    <div class="logo">
+      <svg width="34" height="34" viewBox="0 0 100 100"><circle cx="43" cy="31" r="7" fill="#fff"/><circle cx="59" cy="28" r="7" fill="#fff"/><path d="M24 50c0 17 12 26 28 26s27-11 27-36" fill="none" stroke="#fff" stroke-width="12" stroke-linecap="round"/></svg>
+    </div>
+    <div>
+      <div class="clock" id="clock">--:--</div>
+    </div>
+  </div>
+  <div class="date" id="jdate"></div>
+  <div class="gdate" id="gdate"></div>
+
+  <form id="sf" action="https://www.google.com/search" method="get">
+    <input type="search" name="q" id="q" placeholder="جستجو یا آدرس سایت…" autofocus autocomplete="off">
+    <select id="engine" aria-label="موتور جستجو">
+      <option value="https://www.google.com/search">Google</option>
+      <option value="https://duckduckgo.com/">DuckDuckGo</option>
+      <option value="https://www.bing.com/search">Bing</option>
+      <option value="https://www.parsijoo.ir/web">پارسی‌جو</option>
+    </select>
+    <button type="submit">برو</button>
+  </form>
+
+  <div class="status">
+    <span class="chip" id="s-ir"><b></b>اینترنت ملی</span>
+    <span class="chip" id="s-ww"><b></b>اینترنت بین‌الملل</span>
+  </div>
+
+  <h2>سرویس‌های ایرانی</h2>
+  <div class="grid" id="ir"></div>
+  <h2>جهانی</h2>
+  <div class="grid" id="ww"></div>
+
+  <div class="tip">برای فیلترشکن داخلی و تنظیمات شبکه، دکمه‌ی سپر در نوار ابزار یا <kbd>Ctrl+Alt+V</kbd> را بزنید.</div>
+
+<script>
+  const fa = (n) => n.toLocaleString("fa-IR");
+  const jFmt = new Intl.DateTimeFormat("fa-IR-u-ca-persian", { weekday:"long", day:"numeric", month:"long", year:"numeric" });
+  const gFmt = new Intl.DateTimeFormat("en-GB", { weekday:"short", day:"numeric", month:"short", year:"numeric" });
+  const tFmt = new Intl.DateTimeFormat("fa-IR", { hour:"2-digit", minute:"2-digit", hour12:false });
+  function tick() {
+    const d = new Date();
+    document.getElementById("clock").textContent = tFmt.format(d);
+    document.getElementById("jdate").textContent = jFmt.format(d);
+    document.getElementById("gdate").textContent = gFmt.format(d);
+  }
+  tick(); setInterval(tick, 15000);
+
+  const IR = [
+    ["آپارات","https://www.aparat.com","#ed145b"],["دیجی‌کالا","https://www.digikala.com","#ef394e"],
+    ["دیوار","https://divar.ir","#a62626"],["ترب","https://torob.com","#d73948"],
+    ["اسنپ","https://snapp.ir","#00d170"],["بله","https://web.bale.ai","#2fb380"],
+    ["ایتا","https://web.eitaa.com","#f47a20"],["روبیکا","https://web.rubika.ir","#8a2be2"],
+    ["فیلیمو","https://www.filimo.com","#f9b200"],["نماوا","https://www.namava.ir","#e30613"],
+    ["ورزش۳","https://www.varzesh3.com","#1a73e8"],["بازار","https://cafebazaar.ir","#3ebf6e"],
+    ["نشان","https://neshan.org/maps","#0b6efd"],["تلوبیون","https://telewebion.com","#ff6a00"],
+  ];
+  const WW = [
+    ["Google","https://www.google.com","#4285f4"],["YouTube","https://www.youtube.com","#ff0000"],
+    ["ویکی‌پدیا","https://fa.wikipedia.org","#636466"],["GitHub","https://github.com","#24292e"],
+    ["Gmail","https://mail.google.com","#ea4335"],["ChatGPT","https://chatgpt.com","#10a37f"],
+    ["Telegram","https://web.telegram.org","#229ed9"],["Instagram","https://www.instagram.com","#d62976"],
+  ];
+  function fill(id, list) {
+    const g = document.getElementById(id);
+    for (const [name, url, color] of list) {
+      const a = document.createElement("a");
+      a.href = url;
+      const ic = document.createElement("div");
+      ic.className = "ic"; ic.style.background = color; ic.textContent = name.replace("ورزش۳","و")[0];
+      const s = document.createElement("span"); s.textContent = name;
+      a.append(ic, s); g.append(a);
+    }
+  }
+  fill("ir", IR); fill("ww", WW);
+
+  const sf = document.getElementById("sf"), q = document.getElementById("q"), eng = document.getElementById("engine");
+  eng.value = localStorage.getItem("tommy-engine") || eng.value;
+  sf.action = eng.value;
+  eng.onchange = () => { localStorage.setItem("tommy-engine", eng.value); sf.action = eng.value; };
+  sf.onsubmit = (e) => {
+    const v = q.value.trim();
+    if (/^[\w-]+(\.[\w-]+)+(\/\S*)?$/.test(v) && !/\s/.test(v)) { e.preventDefault(); location.href = "https://" + v; }
+    else if (/^https?:\/\//.test(v)) { e.preventDefault(); location.href = v; }
+  };
+
+  function probe(url, ms) {
+    return new Promise((res) => {
+      const img = new Image(); let done = false;
+      const fin = (ok) => { if (!done) { done = true; res(ok); } };
+      img.onload = () => fin(true); img.onerror = () => fin(true); // any answer means reachable
+      setTimeout(() => fin(false), ms);
+      img.src = url + "?t=" + Date.now();
+    });
+  }
+  async function status() {
+    const [ir, ww] = await Promise.all([
+      probe("https://www.aparat.com/favicon.ico", 5000),
+      probe("https://www.google.com/favicon.ico", 6000),
+    ]);
+    document.getElementById("s-ir").className = "chip " + (ir ? "ok" : "bad");
+    document.getElementById("s-ww").className = "chip " + (ww ? "ok" : "bad");
+  }
+  status(); setInterval(status, 60000);
+</script>
+</body>
+</html>

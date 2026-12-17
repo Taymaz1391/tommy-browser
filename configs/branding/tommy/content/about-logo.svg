@@ -1,21 +1,19 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#16131F"/>
-      <stop offset="1" stop-color="#07060A"/>
+      <stop offset="0" stop-color="#a78bfa"/>
+      <stop offset="0.5" stop-color="#8b5cf6"/>
+      <stop offset="1" stop-color="#5b21b6"/>
     </linearGradient>
-    <linearGradient id="neon" gradientUnits="userSpaceOnUse" x1="262" y1="268" x2="762" y2="758">
-      <stop offset="0" stop-color="#C4B5FD"/>
-      <stop offset="0.5" stop-color="#8B5CF6"/>
-      <stop offset="1" stop-color="#6D28D9"/>
-    </linearGradient>
-    <filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
-      <feGaussianBlur stdDeviation="22" result="b"/>
-      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
-    </filter>
+    <radialGradient id="shine" cx="0.3" cy="0.2" r="0.8">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.28"/>
+      <stop offset="0.6" stop-color="#ffffff" stop-opacity="0"/>
+    </radialGradient>
   </defs>
-  <rect x="32" y="32" width="960" height="960" rx="236" fill="url(#bg)"/>
-  <rect x="33.5" y="33.5" width="957" height="957" rx="234.5" fill="none" stroke="#8B5CF6" stroke-opacity="0.35" stroke-width="3"/>
-  <path d="M318 324 H706 M512 324 V702" fill="none" stroke="url(#neon)" stroke-width="112" stroke-linecap="round" stroke-linejoin="round" filter="url(#glow)"/>
-  <circle cx="712" cy="706" r="40" fill="#C4B5FD" filter="url(#glow)"/>
+  <rect x="64" y="64" width="896" height="896" rx="232" fill="url(#bg)"/>
+  <rect x="64" y="64" width="896" height="896" rx="232" fill="url(#shine)"/>
+  <!-- Persian letter "te" (ت): a swift bowl with two dots -->
+  <path d="M 258 520 C 258 820, 768 800, 768 410" fill="none" stroke="#ffffff" stroke-width="124" stroke-linecap="round"/>
+  <circle cx="440" cy="330" r="66" fill="#ffffff"/>
+  <circle cx="604" cy="300" r="66" fill="#ffffff"/>
 </svg>
