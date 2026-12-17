@@ -194,5 +194,6 @@ jobs:
         with:
           tag_name: v${{ inputs.version }}
           name: Tommy Browser ${{ inputs.version }}
-          make_latest: true
+          make_latest: false
+          prerelease: true
           files: dist/*

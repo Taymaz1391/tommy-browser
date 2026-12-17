@@ -24,6 +24,12 @@ fi
 if test "$SURFER_COMPAT" = "x86_64"; then
   ac_add_options --target=x86_64-pc-windows-msvc
   ac_add_options --enable-eme=widevine,wmfcdm
+  # Tommy engine: tuned for low-end Intel (Celeron/Pentium Gemini Lake and up),
+  # and without background services Tommy replaces with its own (updater).
+  ac_add_options --enable-optimize="-O2 /clang:-mtune=goldmont-plus"
+  ac_add_options --disable-maintenance-service
+  ac_add_options --disable-default-browser-agent
+  ac_add_options --disable-updater
 elif test "$SURFER_COMPAT" = "aarch64"; then
   ac_add_options --target=aarch64-pc-windows-msvc
   ac_add_options --enable-eme=widevine
