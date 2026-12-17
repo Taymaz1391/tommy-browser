@@ -80,6 +80,11 @@ jobs:
           echo "C:\mozilla-build\bin" >> $env:GITHUB_PATH
           echo "C:\mozilla-build\msys2\usr\bin" >> $env:GITHUB_PATH
 
+      - name: Set macOS Intel target
+        if: matrix.name == 'macos-x86_64'
+        shell: bash
+        run: echo "SURFER_COMPAT=x86_64" >> "$GITHUB_ENV"
+
       - name: Configure git identity
         shell: bash
         run: |
