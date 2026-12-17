@@ -1144,7 +1144,7 @@ toolbarbutton { transition: none !important; }
   // download goes through the active tunnel, is checked against SHA-256,
   // then the setup runs silently (/update) and reopens Tommy. Profile data
   // lives in %APPDATA% and is never touched.
-  const TOMMY_VERSION = "1.2.0";
+  const TOMMY_VERSION = "1.2.1";
   const REPO = "Taymaz1391/tommy-browser";
   const Upd = {
     state: "idle", info: null, listeners: new Set(),
