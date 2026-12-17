@@ -540,6 +540,9 @@
     const updMsg = el(doc, "span", { class: "tn-upd" });
     const updBtn = el(doc, "button", { class: "tn-sm" });
     const updCb = el(doc, "input", { type: "checkbox" });
+    const aiSel = el(doc, "select", { class: "tn-in" }, Object.entries(AI).map(([k, v]) => el(doc, "option", { value: k, text: v.name })));
+    aiSel.value = P.getStringPref("tommy.ai.provider", "deepseek");
+    aiSel.addEventListener("change", () => { P.setStringPref("tommy.ai.provider", aiSel.value); applyAI(); });
     const turboCb = el(doc, "input", { type: "checkbox" });
     turboCb.checked = P.getBoolPref("tommy.turbo.enabled", true);
     turboCb.addEventListener("change", () => { P.setBoolPref("tommy.turbo.enabled", turboCb.checked); applyTurbo(); });
@@ -587,6 +590,13 @@
       ]),
       el(doc, "button", { class: "tn-sm", text: "انتقال رمزها، بوکمارک‌ها و تاریخچه از کروم / فایرفاکس / اج", onclick: () => importData(win) }),
       sw("توربو (بارگذاری سریع‌تر صفحه‌ها)", turboCb),
+      el(doc, "hr"),
+      el(doc, "div", { class: "tn-sw" }, [el(doc, "span", { text: "هوش مصنوعی تامی (Ctrl+Alt+A)" }), aiSel]),
+      el(doc, "div", { class: "tn-row" }, [
+        el(doc, "button", { class: "tn-sm", text: "گفتگو", onclick: () => { panel.hidePopup(); openAI(win); } }),
+        el(doc, "button", { class: "tn-sm", text: "خلاصه‌ی صفحه", onclick: () => { panel.hidePopup(); aiTool(win, "sum"); } }),
+        el(doc, "button", { class: "tn-sm", text: "ترجمه با AI", onclick: () => { panel.hidePopup(); aiTool(win, "tr"); } }),
+      ]),
       el(doc, "hr"),
       el(doc, "div", { class: "tn-l", text: Account.email ? "حساب تامی: " + Account.email : "حساب تامی (بدون سرور، رمزنگاری‌شده)" }),
       el(doc, "div", { class: "tn-row" }, [
@@ -720,6 +730,7 @@
     win.addEventListener("unload", () => Net.listeners.delete(updateBtn), { once: true });
     updateBtn();
     win.addEventListener("keydown", (e) => {
+      if (e.ctrlKey && e.altKey && e.code === "KeyA") { e.preventDefault(); openAI(win); return; }
       if (e.ctrlKey && e.altKey && (e.key === "v" || e.key === "V" || e.code === "KeyV")) {
         e.preventDefault();
         togglePanel(win);
@@ -728,6 +739,79 @@
   }
 
 
+
+
+  // ---------------------------------------------------------------- Tommy AI
+  // Free AI in a side panel, Ctrl+Alt+A. Uses the providers' own free web
+  // chats (no key, no Tommy server): DeepSeek by default, or ChatGPT, Gemini,
+  // Claude, Le Chat, HuggingChat. Page tools: summarize, translate to Persian,
+  // explain the selection. Limits are the provider's own free-tier limits.
+  const AI = {
+    deepseek: { name: "DeepSeek", url: "https://chat.deepseek.com/" },
+    chatgpt: { name: "ChatGPT", url: "https://chatgpt.com/", q: "https://chatgpt.com/?q=" },
+    gemini: { name: "Gemini", url: "https://gemini.google.com/" },
+    claude: { name: "Claude", url: "https://claude.ai/new" },
+    lechat: { name: "Le Chat", url: "https://chat.mistral.ai/chat", q: "https://chat.mistral.ai/chat?q=" },
+    huggingchat: { name: "HuggingChat", url: "https://huggingface.co/chat/" },
+  };
+  function aiProvider() { return AI[P.getStringPref("tommy.ai.provider", "deepseek")] || AI.deepseek; }
+  function applyAI() {
+    try {
+      P.setBoolPref("browser.ml.chat.enabled", true);
+      P.setBoolPref("browser.ml.chat.sidebar", true);
+      P.setBoolPref("browser.ml.chat.shortcuts", true);
+      P.setStringPref("browser.ml.chat.provider", aiProvider().url);
+      P.setStringPref("browser.ml.chat.prompt.prefix", "Answer in Persian (Farsi) unless asked otherwise.");
+    } catch (e) { log("ai prefs", e); }
+  }
+  function openAI(win, prompt) {
+    const pr = aiProvider();
+    if (prompt) {
+      try { Cc["@mozilla.org/widget/clipboardhelper;1"].getService(Ci.nsIClipboardHelper).copyString(prompt); } catch (e) {}
+    }
+    if (prompt && pr.q) { win.openTrustedLinkIn(pr.q + encodeURIComponent(prompt), "tab"); return; }
+    try {
+      if (win.SidebarController) { win.SidebarController.show("viewGenaiChatSidebar"); if (prompt) notify(win, "متن در کلیپ‌بورد است؛ در پنل هوش مصنوعی Ctrl+V بزنید."); return; }
+    } catch (e) { log("ai sidebar", e); }
+    win.openTrustedLinkIn(pr.url, "tab");
+    if (prompt) notify(win, "متن در کلیپ‌بورد است؛ در چت Ctrl+V بزنید.");
+  }
+  function notify(win, label) {
+    try { win.gNotificationBox.appendNotification("tommy-ai-" + Date.now(), { label, priority: win.gNotificationBox.PRIORITY_INFO_LOW }, []); } catch (e) {}
+  }
+  async function pageText(win) {
+    const b = win.gBrowser.selectedBrowser;
+    let sel = "";
+    try { sel = (await b.browsingContext.currentWindowGlobal.getActor("Tommy")?.sendQuery?.("sel")) || ""; } catch (e) {}
+    return { title: b.contentTitle || "", url: b.currentURI.spec, sel };
+  }
+  async function aiTool(win, kind) {
+    const { title, url } = await pageText(win);
+    const prompts = {
+      sum: `این صفحه را به فارسی در ۵ نکته‌ی کوتاه خلاصه کن:\n${title}\n${url}`,
+      tr: `متن این صفحه را روان به فارسی ترجمه کن:\n${title}\n${url}`,
+      ask: `درباره‌ی این صفحه سؤال دارم:\n${title}\n${url}\n`,
+    };
+    openAI(win, prompts[kind]);
+  }
+
+
+  // ---------------------------------------------------------------- Persian UI
+  function applyUIFont() {
+    if (!P.getBoolPref("tommy.ui.persian-font", true)) return;
+    const css = `@namespace url("http://www.mozilla.org/keymaster/gatekeeper/there.is.only.xul");
+      @-moz-document url-prefix("chrome://browser/"), url-prefix("about:") {
+        :root, menupopup, panel, tooltip, toolbarbutton, menuitem, menu, label, description, input, textarea, button, select {
+          font-family: "Vazirmatn", "Segoe UI", Tahoma, sans-serif !important;
+        }
+        :root:-moz-locale-dir(rtl) .tab-label { line-height: 1.6 !important; }
+      }`;
+    try {
+      const sss = Cc["@mozilla.org/content/style-sheet-service;1"].getService(Ci.nsIStyleSheetService);
+      const uri = Services.io.newURI("data:text/css;charset=utf-8," + encodeURIComponent(css));
+      if (!sss.sheetRegistered(uri, sss.USER_SHEET)) sss.loadAndRegisterSheet(uri, sss.USER_SHEET);
+    } catch (e) { log("ui font", e); }
+  }
 
   // ---------------------------------------------------------------- Tommy account (serverless)
   // An account is an email + password. Everything is encrypted on this
@@ -974,6 +1058,7 @@
       try { applyDNS(); applySaver(); } catch (e) {}
       try { scheduleUpdateChecks(); } catch (e) {}
       try { applyTurbo(); } catch (e) {}
+      try { applyAI(); applyUIFont(); } catch (e) {}
       // A previous session left the proxy pointed at a tunnel that is not running.
       if (P.getStringPref("tommy.net.mode", "direct") !== "direct") {
         applyDirect();

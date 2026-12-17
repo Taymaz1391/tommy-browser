@@ -87,3 +87,17 @@ pref("tommy.update.auto", true);
 pref("app.update.enabled", false);
 pref("app.update.auto", false);
 pref("tommy.turbo.enabled", true);
+
+// Full Persian: UI in Farsi by default (English stays one click away in Settings)
+pref("intl.locale.requested", "fa,en-US");
+pref("intl.regional_prefs.use_os_locales", false);
+pref("font.name.monospace.ar", "Vazirmatn");
+pref("font.name-list.serif.ar", "Vazirmatn, Tahoma");
+pref("font.name.sans-serif.x-western", "Segoe UI");
+pref("layout.css.text-justify.enabled", true);
+pref("spellchecker.dictionary", "fa-IR,en-US");
+pref("tommy.ui.persian-font", true);
+// Tommy AI
+pref("tommy.ai.provider", "deepseek");
+pref("browser.ml.chat.enabled", true);
+pref("browser.ml.chat.sidebar", true);
