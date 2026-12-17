@@ -25,7 +25,6 @@ pref("ui.prefersReducedMotion", 1);
 
 // --- Local AI off (not shipped in this build) ---
 pref("browser.ml.enable", false);
-pref("browser.ml.chat.enabled", false);
 pref("browser.ml.linkPreview.enabled", false);
 pref("browser.tabs.groups.smart.enabled", false);
 pref("extensions.ml.enabled", false);
@@ -137,3 +136,34 @@ pref("extensions.pocket.enabled", false);
 pref("browser.newtabpage.activity-stream.feeds.telemetry", false);
 pref("browser.discovery.enabled", false);
 pref("browser.ml.enable", false);
+
+// --- Tommy 1.2.1: stronger blocking (works with uBlock Origin lists in policies.json) ---
+pref("browser.contentblocking.category", "strict");
+pref("privacy.trackingprotection.enabled", true);
+pref("privacy.trackingprotection.socialtracking.enabled", true);
+pref("privacy.trackingprotection.cryptomining.enabled", true);
+pref("privacy.trackingprotection.fingerprinting.enabled", true);
+pref("privacy.query_stripping.enabled", true);
+pref("privacy.query_stripping.enabled.pbmode", true);
+pref("network.cookie.cookieBehavior", 5);
+pref("cookiebanners.service.mode", 1);
+pref("cookiebanners.service.mode.privateBrowsing", 1);
+pref("dom.disable_open_during_load", true);
+pref("dom.popup_allowed_events", "click dblclick");
+pref("media.autoplay.default", 1);
+
+// --- Tommy 1.2.1: minimal interface ---
+pref("browser.uidensity", 1);
+pref("browser.toolbars.bookmarks.visibility", "never");
+pref("browser.tabs.firefox-view", false);
+pref("extensions.pocket.enabled", false);
+pref("browser.urlbar.suggest.trending", false);
+pref("browser.urlbar.suggest.quicksuggest.sponsored", false);
+pref("browser.urlbar.suggest.quicksuggest.nonsponsored", false);
+pref("browser.urlbar.trimHttps", true);
+pref("browser.discovery.enabled", false);
+pref("browser.shell.checkDefaultBrowser", false);
+pref("browser.aboutwelcome.enabled", false);
+pref("startup.homepage_welcome_url", "");
+pref("startup.homepage_welcome_url.additional", "");
+pref("browser.startup.homepage_override.mstone", "ignore");

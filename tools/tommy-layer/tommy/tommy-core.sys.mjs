@@ -21,6 +21,7 @@
   };
 
   const START_URL = fileURL(PathUtils.join(TOMMY, "start", "index.html"));
+  const WELCOME_URL = fileURL(PathUtils.join(TOMMY, "welcome", "index.html"));
   const PORTS = { tor: 9155, xray: 10899 };
 
   const log = (...a) => {
@@ -510,6 +511,13 @@
       '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path fill="context-fill" d="M8 .8 2 3v4.3c0 3.8 2.5 6.9 6 7.9 3.5-1 6-4.1 6-7.9V3L8 .8zm0 1.6 4.5 1.7v3.2c0 3-1.9 5.5-4.5 6.4-2.6-.9-4.5-3.4-4.5-6.4V4.1L8 2.4z"/><path fill="context-fill" d="M5.2 8.2 7.1 10l3.7-3.9-.9-.9-2.8 3-1-.9z"/></svg>'
     );
   const CSS = `
+/* minimal chrome */
+
+
+#firefox-view-button, #save-to-pocket-button, #fxa-toolbar-menu-button, #alltabs-button { display: none !important; }
+#nav-bar, #urlbar-background { box-shadow: none !important; }
+#urlbar-background { border-radius: 10px !important; }
+toolbarbutton { transition: none !important; }
 #tommy-net-button { list-style-image: url("${ICON}"); -moz-context-properties: fill; fill: currentColor; }
 #tommy-net-button[tommy-state="on"] { fill: #22c55e; }
 #tommy-net-button[tommy-state="connecting"] { fill: #f59e0b; }
@@ -810,6 +818,13 @@
       win.windowUtils.loadSheetUsingURIString("data:text/css;charset=utf-8," + encodeURIComponent(CSS), win.windowUtils.AUTHOR_SHEET);
     } catch (e) { log("css", e); }
     makeWidget();
+    if (!P.getBoolPref("tommy.welcome.shown", false)) {
+      P.setBoolPref("tommy.welcome.shown", true);
+      try {
+        const tab = win.gBrowser.addTrustedTab(WELCOME_URL, { inBackground: false });
+        win.gBrowser.selectedTab = tab;
+      } catch (e) { log("welcome", e); }
+    }
     const updateBtn = () => {
       const b = win.document.getElementById("tommy-net-button");
       if (b) b.setAttribute("tommy-state", Net.status);

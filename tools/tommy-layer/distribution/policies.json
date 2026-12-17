@@ -1,0 +1,59 @@
+{
+  "policies": {
+    "DisablePocket": true,
+    "DisableFirefoxStudies": true,
+    "DisableTelemetry": true,
+    "EnableTrackingProtection": {
+      "Value": true,
+      "Cryptomining": true,
+      "Fingerprinting": true,
+      "EmailTracking": true
+    },
+    "3rdparty": {
+      "Extensions": {
+        "uBlock0@raymondhill.net": {
+          "toOverwrite": {
+            "filterLists": [
+              "user-filters",
+              "ublock-filters",
+              "ublock-badware",
+              "ublock-privacy",
+              "ublock-quick-fixes",
+              "ublock-unbreak",
+              "ublock-annoyances",
+              "ublock-cookies-easylist",
+              "ublock-cookies-adguard",
+              "easylist",
+              "easyprivacy",
+              "adguard-generic",
+              "adguard-spyware-url",
+              "adguard-mobile",
+              "urlhaus-1",
+              "plowe-0",
+              "fanboy-cookiemonster",
+              "fanboy-social",
+              "adguard-social",
+              "easylist-annoyances",
+              "easylist-chat",
+              "easylist-newsletters",
+              "easylist-notifications",
+              "adguard-popup-overlays",
+              "adguard-mobile-app-banners",
+              "IRN-0"
+            ]
+          },
+          "userSettings": [
+            [
+              "popupPanelSections",
+              "31"
+            ],
+            [
+              "advancedUserEnabled",
+              "false"
+            ]
+          ]
+        }
+      }
+    }
+  }
+}
