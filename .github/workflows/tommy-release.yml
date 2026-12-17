@@ -120,7 +120,16 @@ jobs:
 
       - name: Build
         shell: bash
-        run: npm run build
+        run: |
+          # retry only if it fails early (flaky Apple SDK download during configure)
+          for i in 1 2 3 4 5; do
+            start=$(date +%s)
+            npm run build && exit 0
+            elapsed=$(( $(date +%s) - start ))
+            if [ "$elapsed" -gt 600 ]; then exit 1; fi
+            echo "build failed early (attempt $i); retrying"; sleep 30
+          done
+          exit 1
 
       - name: Package
         shell: bash
