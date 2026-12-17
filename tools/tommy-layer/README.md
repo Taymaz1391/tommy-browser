@@ -1,4 +1,4 @@
-# Tommy layer (1.1)
+# Tommy layer (1.2)
 
 Copied on top of a finished build (the folder that holds `tommy.exe` / `xul.dll`).
 Adds: TommyNet (Tor + Snowflake/obfs4/Meek, Xray for vless/vmess/trojan/ss links,

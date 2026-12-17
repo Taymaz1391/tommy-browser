@@ -1,4 +1,4 @@
-/* Tommy Browser 1.1 core layer (system ES module, resource://tommy/).
+/* Tommy Browser 1.2 core layer (system ES module, resource://tommy/).
  * - TommyNet: built-in tunnel (Tor + Snowflake/obfs4/meek, Xray for v2ray links,
  *   or a local proxy app), smart split routing (Iranian sites direct), smart DNS.
  * - Data saver, Lite mode switch, offline save, reader, translation shortcuts.
@@ -543,6 +543,19 @@
     const aiSel = el(doc, "select", { class: "tn-in" }, Object.entries(AI).map(([k, v]) => el(doc, "option", { value: k, text: v.name })));
     aiSel.value = P.getStringPref("tommy.ai.provider", "deepseek");
     aiSel.addEventListener("change", () => { P.setStringPref("tommy.ai.provider", aiSel.value); applyAI(); });
+    const nightCb = el(doc, "input", { type: "checkbox" });
+    nightCb.checked = P.getBoolPref("tommy.night.enabled", false);
+    nightCb.addEventListener("change", () => { P.setBoolPref("tommy.night.enabled", nightCb.checked); applyNight(); });
+    const privCb = el(doc, "input", { type: "checkbox" });
+    privCb.checked = P.getBoolPref("tommy.privacy.clear-on-exit", false);
+    privCb.addEventListener("change", () => { P.setBoolPref("tommy.privacy.clear-on-exit", privCb.checked); applyPrivacy(); });
+    const sleepSel = el(doc, "select", {}, [[0, "خاموش"], [5, "بعد از ۵ دقیقه"], [15, "بعد از ۱۵ دقیقه"], [30, "بعد از ۳۰ دقیقه"], [60, "بعد از ۱ ساعت"]].map(([v, t]) => el(doc, "option", { value: String(v), text: t })));
+    sleepSel.value = String(P.getIntPref("tommy.tabs.sleep-minutes", 15));
+    sleepSel.addEventListener("change", () => P.setIntPref("tommy.tabs.sleep-minutes", +sleepSel.value));
+    const speedOut = el(doc, "div", { class: "tn-l" });
+    const notes = el(doc, "textarea", { rows: "3", style: "width:100%;resize:vertical;background:#1d1a2a;color:#ece9f6;border:1px solid #2f2a45;border-radius:8px;font:inherit;font-size:12px;padding:6px" });
+    notes.value = P.getStringPref("tommy.notes", "");
+    notes.addEventListener("input", () => P.setStringPref("tommy.notes", notes.value.slice(0, 20000)));
     const turboCb = el(doc, "input", { type: "checkbox" });
     turboCb.checked = P.getBoolPref("tommy.turbo.enabled", true);
     turboCb.addEventListener("change", () => { P.setBoolPref("tommy.turbo.enabled", turboCb.checked); applyTurbo(); });
@@ -590,6 +603,16 @@
       ]),
       el(doc, "button", { class: "tn-sm", text: "انتقال رمزها، بوکمارک‌ها و تاریخچه از کروم / فایرفاکس / اج", onclick: () => importData(win) }),
       sw("توربو (بارگذاری سریع‌تر صفحه‌ها)", turboCb),
+      sw("حالت شب برای همه‌ی سایت‌ها (Ctrl+Alt+N)", nightCb),
+      el(doc, "div", { class: "tn-sw" }, [el(doc, "span", { text: "خواباندن تب‌های بی‌کار" }), sleepSel]),
+      sw("پاک‌کردن تاریخچه و کوکی هنگام بستن", privCb),
+      el(doc, "div", { class: "tn-row" }, [
+        el(doc, "button", { class: "tn-sm", text: "تست سرعت", onclick: () => speedTest(win, speedOut) }),
+        el(doc, "button", { class: "tn-sm", text: "اسکرین‌شات", onclick: () => screenshot(win) }),
+      ]),
+      speedOut,
+      el(doc, "label", { class: "tn-l", text: "یادداشت سریع:" }),
+      notes,
       el(doc, "hr"),
       el(doc, "div", { class: "tn-sw" }, [el(doc, "span", { text: "هوش مصنوعی تامی (Ctrl+Alt+A)" }), aiSel]),
       el(doc, "div", { class: "tn-row" }, [
@@ -731,6 +754,8 @@
     updateBtn();
     win.addEventListener("keydown", (e) => {
       if (e.ctrlKey && e.altKey && e.code === "KeyA") { e.preventDefault(); openAI(win); return; }
+      if (e.ctrlKey && e.altKey && e.code === "KeyN") { e.preventDefault(); P.setBoolPref("tommy.night.enabled", !P.getBoolPref("tommy.night.enabled", false)); applyNight(); return; }
+      if (e.ctrlKey && e.altKey && e.code === "KeyS") { e.preventDefault(); screenshot(win); return; }
       if (e.ctrlKey && e.altKey && (e.key === "v" || e.key === "V" || e.code === "KeyV")) {
         e.preventDefault();
         togglePanel(win);
@@ -740,6 +765,78 @@
 
 
 
+
+
+  // ---------------------------------------------------------------- 1.2 extras
+  // Sleeping tabs: tabs untouched for N minutes are unloaded (kept in the tab
+  // bar, reloaded on click). Playing audio, pinned and the current tab stay.
+  function tabSleeper(win) {
+    const tick = () => {
+      try {
+        const mins = P.getIntPref("tommy.tabs.sleep-minutes", 15);
+        if (mins <= 0) return;
+        const gb = win.gBrowser, now = Date.now();
+        for (const tab of gb.tabs) {
+          if (tab.selected || tab.pinned || tab.soundPlaying || !tab.linkedPanel || tab.hasAttribute("busy")) continue;
+          if (now - (tab.lastAccessed || now) > mins * 60000) gb.discardBrowser(tab);
+        }
+      } catch (e) { log("sleep", e); }
+    };
+    const id = win.setInterval(tick, 60000);
+    win.addEventListener("unload", () => win.clearInterval(id), { once: true });
+  }
+
+  // Night mode for every site: one light-weight CSS filter, no extension.
+  const NIGHT_CSS = "data:text/css;charset=utf-8," + encodeURIComponent(
+    `@-moz-document regexp("https?://.*") {
+      html { filter: invert(0.9) hue-rotate(180deg) !important; background: #111 !important; }
+      img, video, picture, canvas, iframe, svg image, [style*="background-image"] { filter: invert(1) hue-rotate(180deg) !important; }
+    }`);
+  function applyNight() {
+    try {
+      const sss = Cc["@mozilla.org/content/style-sheet-service;1"].getService(Ci.nsIStyleSheetService);
+      const uri = Services.io.newURI(NIGHT_CSS);
+      const on = P.getBoolPref("tommy.night.enabled", false);
+      const has = sss.sheetRegistered(uri, sss.USER_SHEET);
+      if (on && !has) sss.loadAndRegisterSheet(uri, sss.USER_SHEET);
+      if (!on && has) sss.unregisterSheet(uri, sss.USER_SHEET);
+    } catch (e) { log("night", e); }
+  }
+
+  // Speed test through whatever route is active (direct or tunnel).
+  async function speedTest(win, out) {
+    out.textContent = "در حال تست…";
+    try {
+      const t0 = Date.now();
+      await fetch("https://speed.cloudflare.com/__down?bytes=1000", { cache: "no-store" });
+      const ping = Date.now() - t0;
+      const size = 5_000_000, t1 = Date.now();
+      const r = await fetch(`https://speed.cloudflare.com/__down?bytes=${size}`, { cache: "no-store" });
+      const n = (await r.arrayBuffer()).byteLength;
+      const mbps = (n * 8) / ((Date.now() - t1) / 1000) / 1e6;
+      out.textContent = `دانلود ${mbps.toFixed(1)} Mbps · پینگ ${ping} ms`;
+    } catch (e) {
+      out.textContent = "تست انجام نشد (اینترنت بین‌الملل در دسترس نیست؟)";
+    }
+  }
+
+  function screenshot(win) {
+    try { win.document.getElementById("tommy-net-panel")?.hidePopup(); } catch (e) {}
+    try {
+      const { ScreenshotsUtils } = imp("resource:///modules/ScreenshotsUtils.sys.mjs");
+      ScreenshotsUtils.start(win.gBrowser.selectedBrowser, "TommyPanel");
+    } catch (e) {
+      try { Services.obs.notifyObservers(win, "menuitem-screenshot", "TommyPanel"); } catch (e2) { log("shot", e2); }
+    }
+  }
+
+  function applyPrivacy() {
+    const on = P.getBoolPref("tommy.privacy.clear-on-exit", false);
+    const keys = ["privacy.sanitize.sanitizeOnShutdown", "privacy.clearOnShutdown_v2.cache", "privacy.clearOnShutdown_v2.cookiesAndStorage", "privacy.clearOnShutdown_v2.historyFormDataAndDownloads", "privacy.clearOnShutdown.cache", "privacy.clearOnShutdown.cookies", "privacy.clearOnShutdown.history"];
+    for (const k of keys) { try { on ? P.setBoolPref(k, true) : P.clearUserPref(k); } catch (e) {} }
+    // Saved passwords and bookmarks are never cleared.
+    try { on && P.setBoolPref("privacy.clearOnShutdown.passwords", false); } catch (e) {}
+  }
 
   // ---------------------------------------------------------------- Tommy AI
   // Free AI in a side panel, Ctrl+Alt+A. Uses the providers' own free web
@@ -950,6 +1047,7 @@
     const on = P.getBoolPref("tommy.turbo.enabled", true);
     for (const [k, v] of Object.entries(TURBO)) {
       try {
+        if (P.getBoolPref("tommy.datasaver.enabled", false) && k in SAVER) continue;
         if (!on) { P.clearUserPref(k); continue; }
         typeof v === "boolean" ? P.setBoolPref(k, v) : P.setIntPref(k, v);
       } catch (e) {}
@@ -962,7 +1060,7 @@
   // download goes through the active tunnel, is checked against SHA-256,
   // then the setup runs silently (/update) and reopens Tommy. Profile data
   // lives in %APPDATA% and is never touched.
-  const TOMMY_VERSION = "1.1.0";
+  const TOMMY_VERSION = "1.2.0";
   const REPO = "Taymaz1391/tommy-browser";
   const Upd = {
     state: "idle", info: null, listeners: new Set(),
@@ -1049,6 +1147,7 @@
   Services.obs.addObserver({
     observe(subject) {
       try { setupWindow(subject); } catch (e) { log("window", e); }
+      try { tabSleeper(subject); } catch (e) { log("sleeper", e); }
     },
   }, "browser-delayed-startup-finished");
 
@@ -1059,6 +1158,7 @@
       try { scheduleUpdateChecks(); } catch (e) {}
       try { applyTurbo(); } catch (e) {}
       try { applyAI(); applyUIFont(); } catch (e) {}
+      try { applyNight(); applyPrivacy(); } catch (e) {}
       // A previous session left the proxy pointed at a tunnel that is not running.
       if (P.getStringPref("tommy.net.mode", "direct") !== "direct") {
         applyDirect();

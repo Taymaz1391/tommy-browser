@@ -101,3 +101,11 @@ pref("tommy.ui.persian-font", true);
 pref("tommy.ai.provider", "deepseek");
 pref("browser.ml.chat.enabled", true);
 pref("browser.ml.chat.sidebar", true);
+
+// Tommy 1.2
+pref("tommy.tabs.sleep-minutes", 15);
+pref("browser.tabs.unloadOnLowMemory", true);
+pref("tommy.night.enabled", false);
+pref("tommy.privacy.clear-on-exit", false);
+pref("media.videocontrols.picture-in-picture.video-toggle.enabled", true);
+pref("screenshots.browser.component.enabled", true);
