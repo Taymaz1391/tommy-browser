@@ -72,7 +72,7 @@ pref("network.http.network-changed.timeout", 10);
 
 // --- Tommy settings ---
 pref("tommy.net.mode", "direct");
-pref("tommy.net.tunnel", "tor-snowflake");
+pref("tommy.net.tunnel", "auto");
 pref("tommy.net.split", true);
 pref("tommy.net.local-port", 10808);
 pref("tommy.net.link", "");
@@ -109,3 +109,31 @@ pref("tommy.night.enabled", false);
 pref("tommy.privacy.clear-on-exit", false);
 pref("media.videocontrols.picture-in-picture.video-toggle.enabled", true);
 pref("screenshots.browser.component.enabled", true);
+
+// Tommy 1.2 — low CPU on Celeron/4 GB
+pref("toolkit.cosmeticAnimations.enabled", false);
+pref("ui.prefersReducedMotion", 1);
+pref("zen.view.experimental-no-window-controls", false);
+pref("zen.theme.gradient", false);
+pref("zen.theme.essentials-favicon-bg", false);
+pref("browser.sessionstore.interval", 60000);
+pref("browser.tabs.min_inactive_duration_before_unload", 600000);
+pref("dom.ipc.processPrelaunch.enabled", false);
+pref("dom.ipc.keepProcessesAlive.web", 0);
+pref("browser.preferences.defaultPerformanceSettings.enabled", false);
+pref("dom.min_background_timeout_value", 10000);
+pref("dom.timeout.throttling_delay", 10000);
+pref("dom.timeout.budget_throttling_max_delay", 30000);
+pref("media.hardware-video-decoding.enabled", true);
+pref("gfx.webrender.compositor", true);
+pref("image.mem.decode_bytes_at_a_time", 65536);
+pref("toolkit.telemetry.enabled", false);
+pref("toolkit.telemetry.unified", false);
+pref("datareporting.healthreport.uploadEnabled", false);
+pref("datareporting.policy.dataSubmissionEnabled", false);
+pref("app.normandy.enabled", false);
+pref("browser.ping-centre.telemetry", false);
+pref("extensions.pocket.enabled", false);
+pref("browser.newtabpage.activity-stream.feeds.telemetry", false);
+pref("browser.discovery.enabled", false);
+pref("browser.ml.enable", false);

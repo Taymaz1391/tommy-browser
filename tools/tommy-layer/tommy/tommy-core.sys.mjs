@@ -256,7 +256,8 @@
     async connect() {
       if (this.status === "connecting") return;
       await this.kill();
-      const t = P.getStringPref("tommy.net.tunnel", "tor-snowflake");
+      const t = P.getStringPref("tommy.net.tunnel", "auto");
+      if (t === "auto") return this.connectAuto();
       try {
         if (t.startsWith("tor")) await this.startTor(t.slice(4));
         else if (t === "link") await this.startXray();
@@ -268,7 +269,55 @@
         this.set("error", String(e.message || e), 0);
       }
     },
+    // Automatic mode: no settings needed. Tries the fastest route that works,
+    // remembers it for next time, and a watchdog reconnects if it drops.
+    async connectAuto() {
+      const order = [];
+      if (P.getStringPref("tommy.net.link", "").trim()) order.push("link");
+      order.push("local", "tor-snowflake", "tor-obfs4", "tor-meek");
+      const last = P.getStringPref("tommy.net.last-good", "");
+      if (order.includes(last)) { order.splice(order.indexOf(last), 1); order.unshift(last); }
+      let lastErr = "";
+      for (const m of order) {
+        if (this.cancelled) break;
+        try {
+          if (m === "link") await this.startXray();
+          else if (m === "local") await this.startLocal(true);
+          else await this.startTor(m.slice(4), 120000);
+          P.setStringPref("tommy.net.last-good", m);
+          this.watch();
+          return;
+        } catch (e) {
+          lastErr = String(e.message || e);
+          log("auto", m, lastErr);
+          await this.kill();
+          applyDirect();
+        }
+      }
+      this.set("error", "هیچ مسیری وصل نشد؛ چند دقیقه‌ی دیگر خودکار دوباره تلاش می‌کنم", 0);
+      if (!this.cancelled) this.retry = setTimeout(() => this.status === "error" && this.connect(), 180000);
+    },
+    watch() {
+      clearInterval(this.watchId);
+      let fails = 0;
+      this.watchId = setInterval(async () => {
+        if (this.status !== "on") return;
+        const ok = await testURL("https://www.gstatic.com/generate_204", 10000);
+        fails = ok ? 0 : fails + 1;
+        if (fails >= 2) {
+          fails = 0;
+          log("watchdog: reconnecting");
+          this.set("connecting", "اتصال افت کرد؛ وصل‌شدن دوباره…", 5);
+          this.status = "off";
+          this.connect();
+        }
+      }, 60000);
+    },
     async disconnect() {
+      this.cancelled = true;
+      setTimeout(() => (this.cancelled = false), 1000);
+      clearInterval(this.watchId);
+      clearTimeout(this.retry);
       await this.kill();
       applyDirect();
       P.setStringPref("tommy.net.mode", "direct");
@@ -302,7 +351,7 @@
       })();
       return proc;
     },
-    async startTor(kind) {
+    async startTor(kind, timeout = 240000) {
       this.set("connecting", "در حال راه‌اندازی Tor…", 0);
       const dir = PathUtils.join(TOMMY, "net", "tor");
       const data = PathUtils.join(PathUtils.profileDir, "tommy-tor");
@@ -315,6 +364,9 @@
         "DataDirectory " + q(data),
         `SocksPort 127.0.0.1:${PORTS.tor}`,
         "AvoidDiskWrites 1",
+        "ReducedConnectionPadding 1",
+        "NumCPUs 1",
+        "KeepalivePeriod 60",
         "Log notice stdout",
         "UseBridges 1",
         "ClientTransportPlugin meek_lite,obfs4,webtunnel exec lyrebird" + EXE,
@@ -335,12 +387,13 @@
           if (pct >= 100) done(true);
         }
       });
-      const ok = await Promise.race([ready, new Promise((r) => setTimeout(() => r(false), 240000))]);
+      const ok = await Promise.race([ready, new Promise((r) => setTimeout(() => r(false), timeout))]);
       if (!ok) throw new Error("Tor وصل نشد. نوع پل را عوض کنید (Snowflake / obfs4 / Meek)");
       this.port = PORTS.tor;
       applyProxy(this.port);
       P.setStringPref("tommy.net.mode", "tunnel");
-      this.set("on", "متصل از طریق Tor", 100);
+      this.set("on", "متصل از طریق Tor" + (exitCC() ? " · خروجی " + exitCC().toUpperCase() : ""), 100);
+      this.watch();
     },
     async startXray() {
       this.set("connecting", "در حال اتصال با لینک شما…", 10);
@@ -363,8 +416,19 @@
       P.setStringPref("tommy.net.mode", "tunnel");
       this.set("on", "متصل با لینک شما", 100);
     },
-    async startLocal() {
-      const port = P.getIntPref("tommy.net.local-port", 10808);
+    async startLocal(probe) {
+      let port = P.getIntPref("tommy.net.local-port", 10808);
+      if (probe) {
+        // Look for a running v2rayN / Hiddify / Nekoray / Clash on common ports.
+        let found = 0;
+        for (const pt of [port, 10808, 2080, 12334, 7890, 1080]) {
+          applyProxy(pt);
+          if (await testURL("https://www.gstatic.com/generate_204", 2500)) { found = pt; break; }
+        }
+        applyDirect();
+        if (!found) throw new Error("no local proxy app");
+        port = found;
+      }
       this.set("connecting", `اتصال به برنامه‌ی پروکسی روی پورت ${port.toLocaleString("fa-IR")}…`, 30);
       this.port = port;
       applyProxy(port);
@@ -503,7 +567,8 @@
 
     const jalali = new Intl.DateTimeFormat("fa-IR-u-ca-persian", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
     const tunnelSel = el(doc, "select", { id: "tn-tunnel" }, [
-      el(doc, "option", { value: "tor-snowflake", text: "Tor + Snowflake (پیشنهادی)" }),
+      el(doc, "option", { value: "auto", text: "خودکار — بهترین مسیر، بدون تنظیمات (پیشنهادی)" }),
+      el(doc, "option", { value: "tor-snowflake", text: "Tor + Snowflake" }),
       el(doc, "option", { value: "tor-obfs4", text: "Tor + obfs4" }),
       el(doc, "option", { value: "tor-meek", text: "Tor + Meek (Azure/CDN)" }),
       el(doc, "option", { value: "link", text: "لینک v2ray من (vless / vmess / trojan / ss)" }),
@@ -634,11 +699,11 @@
     doc.getElementById("mainPopupSet").append(panel);
 
     const sync = () => {
-      const t = P.getStringPref("tommy.net.tunnel", "tor-snowflake");
+      const t = P.getStringPref("tommy.net.tunnel", "auto");
       tunnelSel.value = t;
-      linkWrap.hidden = t !== "link";
+      linkWrap.hidden = t !== "link" && t !== "auto";
       portWrap.hidden = t !== "local";
-      exitWrap.hidden = !t.startsWith("tor");
+      exitWrap.hidden = !t.startsWith("tor") && t !== "auto";
       exitSel.value = P.getStringPref("tommy.net.exit-country", "us");
       autoCb.checked = P.getBoolPref("tommy.net.autoconnect", true);
       linkBox.value = P.getStringPref("tommy.net.link", "");
@@ -902,6 +967,10 @@
           font-family: "Vazirmatn", "Segoe UI", Tahoma, sans-serif !important;
         }
         :root:-moz-locale-dir(rtl) .tab-label { line-height: 1.6 !important; }
+        /* Tommy look: violet accent, calm dark surfaces, no heavy effects */
+        :root { --tommy-accent: #8b5cf6; accent-color: #8b5cf6; --focus-outline-color: #8b5cf6 !important; --toolbarbutton-icon-fill-attention: #8b5cf6 !important; --zen-primary-color: #8b5cf6 !important; }
+        .tab-background[selected] { box-shadow: inset 0 0 0 1px rgba(139,92,246,.55) !important; }
+        #urlbar[focused] > #urlbar-background { outline: 2px solid #8b5cf6 !important; }
       }`;
     try {
       const sss = Cc["@mozilla.org/content/style-sheet-service;1"].getService(Ci.nsIStyleSheetService);
