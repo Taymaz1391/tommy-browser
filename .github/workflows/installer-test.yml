@@ -1,0 +1,153 @@
+name: Windows installer test
+
+# Installs Tommy 1.3.0, upgrades it with the new setup the way the in-app
+# updater does (/S /update and the 1.3.0 "-y"), checks files, registry and
+# shortcuts, starts Tommy to confirm the Tommy layer loads, then tests a fresh
+# install to another folder and the uninstaller.
+on:
+  workflow_dispatch:
+    inputs:
+      asset_id:
+        description: "Release asset id of TommySetup-*-win64.exe (draft allowed)"
+        required: true
+      version:
+        description: "Expected Tommy version"
+        required: true
+        default: "1.3.1"
+
+permissions:
+  contents: write
+
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - name: Installer test
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ASSET_ID: ${{ inputs.asset_id }}
+          VER: ${{ inputs.version }}
+          REPO: ${{ github.repository }}
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $ProgressPreference = 'SilentlyContinue'
+          $global:fail = 0
+          function Check($cond, $msg) { if ($cond) { Write-Host "  ok    $msg" } else { Write-Host "  FAIL  $msg"; $global:fail++ } }
+          function RunSetup($exe, [string[]]$a, $timeoutSec = 900) {
+            $sw = [Diagnostics.Stopwatch]::StartNew()
+            $p = Start-Process -FilePath $exe -ArgumentList $a -PassThru
+            if (-not $p.WaitForExit($timeoutSec * 1000)) { Write-Host "  TIMEOUT"; $p.Kill(); return -1 }
+            Write-Host ("  {0} {1} -> exit {2} in {3:n1}s" -f $exe, ($a -join ' '), $p.ExitCode, $sw.Elapsed.TotalSeconds)
+            return $p.ExitCode
+          }
+          $D = Join-Path $env:LOCALAPPDATA 'Programs\Tommy'
+          $UK = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Tommy'
+          $SM = Join-Path ([Environment]::GetFolderPath('Programs')) 'Tommy.lnk'
+          $DK = Join-Path ([Environment]::GetFolderPath('Desktop')) 'Tommy.lnk'
+          function CheckInstall($dir, $label) {
+            Write-Host "== checks: $label ($dir)"
+            Check (Test-Path "$dir\tommy.exe") 'tommy.exe'
+            Check (Test-Path "$dir\xul.dll") 'xul.dll'
+            Check (Test-Path "$dir\omni.ja") 'omni.ja'
+            Check (Test-Path "$dir\browser\omni.ja") 'browser\omni.ja'
+            Check (Test-Path "$dir\tommy\voice\model-fa.tar") 'voice model'
+            Check (Test-Path "$dir\tommy\net\xray\xray.exe") 'xray'
+            Check (Test-Path "$dir\distribution\extensions\uBlock0@raymondhill.net.xpi") 'uBlock Origin'
+            Check (Test-Path "$dir\fonts\Vazirmatn-Regular.ttf") 'Vazirmatn font'
+            Check (Test-Path "$dir\uninstall.exe") 'uninstall.exe'
+            Check (-not (Test-Path "$dir\uninstall.cmd")) 'old uninstall.cmd gone'
+            Check (-not (Test-Path "$dir\updater.exe")) 'no updater.exe'
+            Check (-not (Test-Path "$dir\~tommy-setup-new")) 'staging folder cleaned'
+            Check ((Get-Content "$dir\tommy\tommy-core.sys.mjs" -Raw) -match "TOMMY_VERSION = `"$env:VER`"") "layer version $env:VER"
+            $n = (Get-ChildItem $dir -Recurse -File).Count
+            $sz = (Get-ChildItem $dir -Recurse -File | Measure-Object Length -Sum).Sum
+            Write-Host "  files=$n bytes=$sz"
+            Check ($n -ge 75) 'file count >= 75'
+            $k = Get-ItemProperty $UK -ErrorAction SilentlyContinue
+            Check ($k.DisplayVersion -eq $env:VER) "DisplayVersion=$($k.DisplayVersion)"
+            Check ($k.Publisher -eq 'Taymaz Jalili') "Publisher=$($k.Publisher)"
+            Check ($k.DisplayName -eq 'Tommy Browser') "DisplayName=$($k.DisplayName)"
+            Check ($k.InstallLocation -eq $dir) "InstallLocation=$($k.InstallLocation)"
+            Check ($k.UninstallString -like '*uninstall.exe*') "UninstallString=$($k.UninstallString)"
+            Check ($k.EstimatedSize -gt 300000) "EstimatedSize=$($k.EstimatedSize) KB"
+            Check (Test-Path $SM) 'Start menu shortcut'
+          }
+
+          Write-Host "== download"
+          Invoke-WebRequest "https://github.com/$env:REPO/releases/download/v1.3.0/TommySetup-1.3.0-win64.exe" -OutFile old.exe
+          Invoke-WebRequest -Headers @{ Authorization = "Bearer $env:GH_TOKEN"; Accept = 'application/octet-stream' } "https://api.github.com/repos/$env:REPO/releases/assets/$env:ASSET_ID" -OutFile new.exe
+          Write-Host ("  new.exe {0} bytes sha256 {1}" -f (Get-Item new.exe).Length, (Get-FileHash new.exe).Hash.ToLower())
+          $sig = (Get-Item new.exe).VersionInfo
+          Write-Host "  ProductName=$($sig.ProductName) Company=$($sig.CompanyName) FileVersion=$($sig.FileVersion) Copyright=$($sig.LegalCopyright)"
+          Check ($sig.CompanyName -eq 'Taymaz Jalili') 'version info CompanyName'
+
+          Write-Host "== 1) install 1.3.0 (old setup)"
+          RunSetup (Resolve-Path old.exe) @('-y') | Out-Null
+          Start-Sleep 8
+          Check (Test-Path "$D\tommy.exe") '1.3.0 installed'
+          Check (Test-Path "$D\uninstall.cmd") '1.3.0 has uninstall.cmd'
+          Check (Test-Path $DK) '1.3.0 desktop shortcut'
+          Check ((Get-Process tommy -ErrorAction SilentlyContinue) -ne $null) '1.3.0 running'
+
+          Write-Host "== 2) in-app update path: /S /update while Tommy 1.3.0 runs"
+          $rc = RunSetup (Resolve-Path new.exe) @('/S', '/update')
+          Check ($rc -eq 0) "exit code $rc"
+          CheckInstall $D 'after /update'
+          Check (Test-Path $DK) 'desktop shortcut kept'
+          Start-Sleep 10
+          $tp = Get-Process tommy -ErrorAction SilentlyContinue
+          Check ($tp -ne $null) 'Tommy restarted after update'
+          if ($tp) { Check (($tp | Select-Object -First 1).Path -like "$D\*") "running from $D" }
+
+          Write-Host "== 3) Tommy 1.3.0 updater args: -y while Tommy runs"
+          $rc = RunSetup (Resolve-Path new.exe) @('-y')
+          Check ($rc -eq 0) "exit code $rc"
+          CheckInstall $D 'after -y'
+          Start-Sleep 10
+          Check ((Get-Process tommy -ErrorAction SilentlyContinue) -ne $null) 'Tommy restarted after -y'
+
+          Write-Host "== 4) smoke test: fresh profile, Tommy layer loads"
+          taskkill /F /T /IM tommy.exe 2>$null | Out-Null
+          Start-Sleep 3
+          foreach ($p in @("$env:APPDATA\zen", "$env:APPDATA\Tommy", "$env:LOCALAPPDATA\zen")) { if (Test-Path $p) { Remove-Item $p -Recurse -Force -ErrorAction SilentlyContinue } }
+          $t = Start-Process "$D\tommy.exe" -PassThru
+          Start-Sleep 90
+          Check (-not $t.HasExited) 'Tommy still running after 90 s'
+          taskkill /IM tommy.exe 2>$null | Out-Null
+          Start-Sleep 15
+          taskkill /F /T /IM tommy.exe 2>$null | Out-Null
+          Start-Sleep 3
+          $prefs = Get-ChildItem $env:APPDATA -Recurse -Filter prefs.js -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+          Write-Host "  profile prefs: $($prefs.FullName)"
+          Check ($prefs -ne $null) 'profile created'
+          if ($prefs) {
+            $txt = Get-Content $prefs.FullName -Raw
+            Check ($txt -match 'tommy\.update\.last-check') 'Tommy layer ran (update check stamped)'
+            ($txt -split "`n") | Select-String 'tommy\.' | Select-Object -First 15 | ForEach-Object { Write-Host "    $_" }
+          }
+          $profRoot = if ($prefs) { $prefs.Directory.Parent.Parent.FullName } else { '' }
+
+          Write-Host "== 5) uninstall (silent, keeps profile)"
+          $rc = RunSetup "$D\uninstall.exe" @('/S', "_?=$D")
+          Check ($rc -eq 0) "exit code $rc"
+          Check (-not (Test-Path "$D\tommy.exe")) 'program files removed'
+          Check (-not (Test-Path "$D\tommy")) 'tommy folder removed'
+          Check (-not (Test-Path $UK)) 'uninstall key removed'
+          Check (-not (Test-Path $SM)) 'Start menu shortcut removed'
+          Check (-not (Test-Path $DK)) 'Desktop shortcut removed'
+          if ($profRoot) { Check (Test-Path $profRoot) "profile kept ($profRoot)" }
+          Remove-Item "$D\uninstall.exe" -Force -ErrorAction SilentlyContinue
+
+          Write-Host "== 6) fresh silent install to a custom folder"
+          $C = 'C:\Tools\Tommy Test'
+          $rc = RunSetup (Resolve-Path new.exe) @('/S', "/D=$C")
+          Check ($rc -eq 0) "exit code $rc"
+          CheckInstall $C 'custom folder'
+          Check ((Get-Process tommy -ErrorAction SilentlyContinue) -eq $null) 'plain /S does not start Tommy'
+          $rc = RunSetup "$C\uninstall.exe" @('/S', "_?=$C")
+          Check (-not (Test-Path "$C\xul.dll")) 'custom folder uninstalled'
+
+          Write-Host ""
+          if ($global:fail -gt 0) { Write-Host "RESULT: $global:fail check(s) failed"; exit 1 } else { Write-Host "RESULT: all checks passed" }
